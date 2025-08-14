@@ -1,0 +1,16 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": [
+    "config:base"
+  ],
+  "hostRules": [
+    {
+      "matchHost": "https://npm.pkg.github.com/",
+      "hostType": "npm",
+      "encrypted": {
+        "token": "wcFMA/xDdHCJBTolAQ/+KOJJZlJP0tqKFODc5KJ2asmqvppx/e5msf5DKh5Kaw0IzyLtQPCBcdVg6acNv77+7+zH9k2iJlupBlDyayYFWQN/rLTSZcO+v1Ba36PAkeBs/jAiZxKIBuK5WlgCvXEnQbPMPXZl2w6cAnTw2zz5QPwHY3MTzb8cwWceOYnpN1nKE6Mhse90OKb4UsUAytpXiONiqSJKMOKLGZtTyl/7SVT4ChfmNVWVvHM5DsSgaVrd2/HHLUP62Fslg+02i420eTZPuPynYK4qzgkzd+G1choFOyBDm4KGJDk9Kjzd/mm7a0jzoe2JZL2VlPq8lnsNbE0OZ+rir03zW46SXNPsrFqJ7+1o/lgPK5A9/CYkQ61ZwOj2/xxk8q6SjLwGIvcoCMJ4t6glPc+G0UWQpEkfHp5JqAcxnrw6DaTlV8uekgL0GjXxu2o3bNa75wF4un+jTrwLcH95eEsT9PxxDz3Om5Swq1EzYYEUBCVruFpVMCjdnc4MJF70+SgOywY8e9ek/33QKVk2W/D9CsthiUggcZohO7H6KoGabPTTI6ctVutM4HzVSzTliapY4iGt6ccnCFmRs90mzCGPHT0AlumWroOO1T65m+7oSp8Ak0Q5+AUoSqf0Qtf1NPQcV/t5QNBcvbhz4PsIymR8W6BurPq3R542FRoR3gAA3orz6zCzWnLSdwH97Q8M6S6PhMuEtjFNePX3DweLRtUpgvnEutZzIu7gi5Dv4SFsljhrQq/04djFyVvT7o+7nMr1mL1+Rkijn5FjPc2POpM+bnds4ibs5SklhA9PJLVy+237fgA+LNeH+KChrUm7OHzHm60GPjU1E5wwBoBBgnlf"
+      }
+    }
+  ],
+  "npmrc": "@hostedenv:registry=https://npm.pkg.github.com"
+}

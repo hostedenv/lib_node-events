@@ -1,0 +1,71 @@
+{
+  "name": "@hostedenv/lib_node-events",
+  "version": "1.0.2",
+  "description": "Event management library for Node.js applications",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "scripts": {
+    "build": "tsc",
+    "test": "jest --ci --passWithNoTests",
+    "lint": "eslint src/**/*.ts",
+    "lint:fix": "eslint src/**/*.ts --fix",
+    "format": "prettier --check \"src/**/*.ts\"",
+    "format:fix": "prettier --write \"src/**/*.ts\"",
+    "prepublish": "pnpm run build",
+    "prepare": "husky"
+  },
+  "keywords": [
+    "events",
+    "event-emitter",
+    "nodejs",
+    "asynchronous",
+    "pub-sub",
+    "messaging"
+  ],
+  "author": "Cristiano Cruz <cristiano.cruz@hostedenv.com>",
+  "publishConfig": {
+    "access": "restricted",
+    "registry": "https://npm.pkg.github.com"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/hostedenv/lib_node-events.git"
+  },
+  "license": "SEE LICENSE IN LICENSE",
+  "dependencies": {
+    "@aws-sdk/client-sns": "^3.859.0",
+    "@hostedenv/lib_node-compactor": "^1.0.1",
+    "@hostedenv/lib_node-config": "^1.0.2",
+    "@hostedenv/lib_node-logger": "^1.0.1",
+    "@hostedenv/lib_node-telemetry": "^1.0.1"
+  },
+  "devDependencies": {
+    "@commitlint/cli": "^19.8.1",
+    "@commitlint/config-conventional": "^19.8.1",
+    "@types/jest": "^29.5.3",
+    "@types/node": "^20.4.5",
+    "@typescript-eslint/eslint-plugin": "^6.2.0",
+    "@typescript-eslint/parser": "^6.2.0",
+    "eslint": "^8.46.0",
+    "eslint-config-prettier": "^8.9.0",
+    "eslint-plugin-prettier": "^5.0.0",
+    "husky": "^9.1.7",
+    "jest": "^29.6.2",
+    "jest-junit": "^16.0.0",
+    "prettier": "^3.0.0",
+    "ts-jest": "^29.1.1",
+    "typescript": "^5.1.6"
+  },
+  "jest-junit": {
+    "outputDirectory": "coverage",
+    "outputName": "jest-junit.xml",
+    "ancestorSeparator": " › ",
+    "uniqueOutputName": "false",
+    "suiteNameTemplate": "{filepath}",
+    "classNameTemplate": "{classname}",
+    "titleTemplate": "{title}"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

@@ -1,0 +1,148 @@
+name: generate-release
+
+on:
+  pull_request_target:
+    types:
+      - labeled
+jobs:
+  release-and-publish:
+    if: github.event.label.name == 'release'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      packages: write
+      checks: write
+      actions: read
+      statuses: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: configure_git
+        run: |
+          git config --local user.email "github-actions[bot]@users.noreply.github.com"
+          git config --local user.name "github-actions[bot]"
+          git pull --rebase origin ${{ github.event.pull_request.head.ref }}
+
+      - name: reattach_head
+        if: github.event.pull_request.head.ref != ''
+        run: |
+          git checkout "$(echo ${{ github.event.pull_request.head.ref }} | sed -E 's|refs/[a-zA-Z]+/||')"
+
+      - name: setup_node_js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          registry-url: 'https://npm.pkg.github.com'
+          scope: '@hostedenv'
+
+      - name: setup_pnpm
+        uses: pnpm/action-setup@v2
+        with:
+          version: 8
+          run_install: false
+
+      - name: get_pnpm_store_directory
+        id: pnpm-cache
+        shell: bash
+        run: |
+          echo "STORE_PATH=$(pnpm store path)" >> $GITHUB_OUTPUT
+
+      - uses: actions/cache@v3
+        name: setup_pnpm_cache
+        with:
+          path: ${{ steps.pnpm-cache.outputs.STORE_PATH }}
+          key: ${{ runner.os }}-pnpm-store-${{ hashFiles('**/pnpm-lock.yaml') }}
+          restore-keys: |
+            ${{ runner.os }}-pnpm-store-
+
+      - name: install_dependencies
+        run: pnpm install
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: run_tests_with_coverage
+        run: pnpm test
+
+      - name: build
+        run: pnpm run build
+
+      - name: get_current_version
+        id: current_version
+        run: |
+          CURRENT_VERSION=$(node -p "require('./package.json').version")
+          # Remove any prerelease suffix if present
+          RELEASE_VERSION=$(echo $CURRENT_VERSION | sed -E 's/(-pre.[a-zA-Z0-9]+)$//')
+          echo "VERSION=${RELEASE_VERSION}" >> $GITHUB_OUTPUT
+          echo "Using version from package.json: ${RELEASE_VERSION}"
+
+      - name: update_version_in_package_json
+        run: |
+          jq ".version = \"${{ steps.current_version.outputs.VERSION }}\"" package.json > package.json.tmp
+          mv package.json.tmp package.json
+
+      - name: commit_version_update
+        run: |
+          git add package.json
+          git commit -m "chore: update version to ${{ steps.current_version.outputs.VERSION }} [skip ci]"
+          git push origin HEAD:${{ github.event.pull_request.head.ref }}
+
+      - name: publish_to_github_packages
+        run: pnpm publish --no-git-checks
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: create_github_release
+        uses: softprops/action-gh-release@v1
+        with:
+          tag_name: ${{ steps.current_version.outputs.VERSION }}
+          name: Release ${{ steps.current_version.outputs.VERSION }}
+          draft: false
+          prerelease: false
+          generate_release_notes: true
+
+      - name: get_last_sha
+        id: last-commit-sha
+        run: echo "SHA=$(git rev-parse HEAD)" >> $GITHUB_OUTPUT
+
+      - name: update_statuses_on_success
+        if: ${{ success() }}
+        run: |
+          curl --request POST \
+          --url https://api.github.com/repos/${{ github.repository }}/statuses/${{ steps.last-commit-sha.outputs.SHA }} \
+          --header "authorization: Bearer ${{ secrets.GITHUB_TOKEN }}" \
+          --header "content-type: application/json" \
+          --data '{
+            "context": "release",
+            "state": "success",
+            "description": "Release Success",
+            "target_url": "https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+          }'
+
+          curl --request DELETE \
+          --url https://api.github.com/repos/${{ github.repository }}/issues/${{ github.event.pull_request.number }}/labels/${{ github.event.label.name }} \
+          --header "authorization: Bearer ${{ secrets.GITHUB_TOKEN }}" \
+          --header "accept: application/vnd.github+json" \
+          --header "x-github-api-version: 2022-11-28"
+
+      - name: update_statuses_on_failure
+        if: ${{ failure() }}
+        run: |
+          curl --request POST \
+          --url https://api.github.com/repos/${{ github.repository }}/statuses/${{ steps.last-commit-sha.outputs.SHA }} \
+          --header "authorization: Bearer ${{ secrets.GITHUB_TOKEN }}" \
+          --header "content-type: application/json" \
+          --data '{
+            "context": "release",
+            "state": "failure",
+            "description": "Release Failed",
+            "target_url": "https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+          }'
+
+          curl --request DELETE \
+          --url https://api.github.com/repos/${{ github.repository }}/issues/${{ github.event.pull_request.number }}/labels/${{ github.event.label.name }} \
+          --header "authorization: Bearer ${{ secrets.GITHUB_TOKEN }}" \
+          --header "accept: application/vnd.github+json" \
+          --header "x-github-api-version: 2022-11-28"

@@ -1,0 +1,193 @@
+name: generate-pre-release
+
+on:
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  lint-test-build-publish:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      packages: write
+      checks: write
+      actions: read
+      statuses: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: configure_git
+        run: |
+          git config --local user.email "github-actions[bot]@users.noreply.github.com"
+          git config --local user.name "github-actions[bot]"
+          git pull --rebase origin ${{ github.event.pull_request.head.ref }}
+
+      - name: reattach_head
+        if: github.event.pull_request.head.ref != ''
+        run: |
+          git checkout "$(echo ${{ github.event.pull_request.head.ref }} | sed -E 's|refs/[a-zA-Z]+/||')"
+
+      - name: setup_node_js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          registry-url: 'https://npm.pkg.github.com'
+          scope: '@hostedenv'
+
+      - name: setup_pnpm
+        uses: pnpm/action-setup@v2
+        with:
+          version: 8
+          run_install: false
+
+      - name: get_pnpm_store_directory
+        id: pnpm-cache
+        shell: bash
+        run: |
+          echo "STORE_PATH=$(pnpm store path)" >> $GITHUB_OUTPUT
+
+      - uses: actions/cache@v3
+        name: setup_pnpm_cache
+        with:
+          path: ${{ steps.pnpm-cache.outputs.STORE_PATH }}
+          key: ${{ runner.os }}-pnpm-store-${{ hashFiles('**/pnpm-lock.yaml') }}
+          restore-keys: |
+            ${{ runner.os }}-pnpm-store-
+
+      - name: install_dependencies
+        run: pnpm install
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: lint
+        run: pnpm run lint
+
+      - name: format
+        run: pnpm run format
+
+      - name: run_tests_with_coverage
+        run: pnpm test
+
+      - name: report_test_results
+        uses: dorny/test-reporter@v1
+        if: success() || failure()
+        with:
+          name: unit-tests
+          path: coverage/jest-junit.xml
+          reporter: jest-junit
+
+      - name: comment_coverage_on_pr
+        uses: romeovs/lcov-reporter-action@v0.3.1
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          lcov-file: ./coverage/lcov.info
+
+      - name: build
+        run: pnpm run build
+
+      - name: generate_prerelease_version_based_on_semantic_commits
+        id: prerelease_version
+        run: |
+          CURRENT_VERSION=$(node -p 'require("./package.json").version.replace(/-.*$/, "")')
+
+          # Get all commits in this PR
+          PR_COMMITS=$(git log --format="%s" origin/main..HEAD)
+
+          # Initialize version bump type
+          BUMP_TYPE="patch"
+
+          # Check for breaking changes or feat commits
+          echo "Analyzing commits for semantic versioning..."
+          echo "$PR_COMMITS" | while read -r commit; do
+            if [[ "$commit" == *"BREAKING CHANGE"* || "$commit" == "feat!"* || "$commit" == "fix!"* ]]; then
+              echo "Found breaking change: $commit"
+              BUMP_TYPE="major"
+              break
+            elif [[ "$commit" == feat* && "$BUMP_TYPE" != "major" ]]; then
+              echo "Found feature: $commit"
+              BUMP_TYPE="minor"
+            fi
+          done
+
+          # Parse current version
+          IFS='.' read -r MAJOR MINOR PATCH <<< "$CURRENT_VERSION"
+
+          # Bump version according to semantic rules
+          if [[ "$BUMP_TYPE" == "major" ]]; then
+            MAJOR=$((MAJOR + 1))
+            MINOR=0
+            PATCH=0
+          elif [[ "$BUMP_TYPE" == "minor" ]]; then
+            MINOR=$((MINOR + 1))
+            PATCH=0
+          else
+            PATCH=$((PATCH + 1))
+          fi
+
+          # Create prerelease version
+          PRE_ID="pre"
+          PRE_NUM=$(date +%s)
+          NEW_VERSION="${MAJOR}.${MINOR}.${PATCH}-${PRE_ID}.${PRE_NUM}"
+          echo "Bumping version from $CURRENT_VERSION to NEW_VERSION ($BUMP_TYPE)"
+          echo "NEW_VERSION=${NEW_VERSION}" >> $GITHUB_OUTPUT
+
+      - name: update_version_in_package_json
+        run: |
+          jq ".version = \"${{ steps.prerelease_version.outputs.NEW_VERSION }}\"" package.json > package.json.tmp
+          mv package.json.tmp package.json
+
+      - name: commit_version_update
+        run: |
+          git add package.json
+          git commit -m "chore: update version to ${{ steps.prerelease_version.outputs.NEW_VERSION }} [skip ci]"
+          git push origin HEAD:${{ github.event.pull_request.head.ref }}
+
+      - name: publish_prerelease_to_github_packages
+        run: pnpm publish --tag pre --no-git-checks
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: create_github_pre_release
+        uses: softprops/action-gh-release@v1
+        with:
+          tag_name: ${{ steps.prerelease_version.outputs.NEW_VERSION }}
+          name: Release ${{ steps.prerelease_version.outputs.NEW_VERSION }}
+          draft: false
+          prerelease: true
+          generate_release_notes: true
+
+      - name: get_last_sha
+        id: last-commit-sha
+        run: echo "SHA=$(git rev-parse HEAD)" >> $GITHUB_OUTPUT
+
+      - name: update_statuses_on_success
+        if: ${{ success() }}
+        run: |
+          curl --request POST \
+          --url https://api.github.com/repos/${{ github.repository }}/statuses/${{ steps.last-commit-sha.outputs.SHA }} \
+          --header "authorization: Bearer ${{ secrets.GITHUB_TOKEN }}" \
+          --header "content-type: application/json" \
+          --data '{
+            "context": "pre-release",
+            "state": "success",
+            "description": "Pre-release Success",
+            "target_url": "https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+          }'
+          
+      - name: update_statuses_on_failure
+        if: ${{ failure() }}
+        run: |
+          curl --request POST \
+          --url https://api.github.com/repos/${{ github.repository }}/statuses/${{ steps.last-commit-sha.outputs.SHA }} \
+          --header "authorization: Bearer ${{ secrets.GITHUB_TOKEN }}" \
+          --header "content-type: application/json" \
+          --data '{
+            "context": "pre-release",
+            "state": "failure",
+            "description": "Pre-release Failed",
+            "target_url": "https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+          }'
+          
