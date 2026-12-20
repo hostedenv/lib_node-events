@@ -1,7 +1,7 @@
 {
   "name": "@hostedenv/lib_node-events",
   "version": "1.0.2",
-  "description": "Event management library for Node.js applications",
+  "description": "Amazon SNS event publisher for Hostedenv Node.js services",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
   "scripts": {
@@ -31,9 +31,9 @@
     "type": "git",
     "url": "git+https://github.com/hostedenv/lib_node-events.git"
   },
-  "license": "SEE LICENSE IN LICENSE",
+  "license": "MIT",
   "dependencies": {
-    "@aws-sdk/client-sns": "^3.859.0",
+    "@aws-sdk/client-sns": "^3.1194.0",
     "@hostedenv/lib_node-compactor": "^1.0.1",
     "@hostedenv/lib_node-config": "^1.0.2",
     "@hostedenv/lib_node-logger": "^1.0.1",

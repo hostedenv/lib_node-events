@@ -1,7 +1,7 @@
 name: generate-release
 
 on:
-  pull_request_target:
+  pull_request:
     types:
       - labeled
 jobs:
@@ -24,12 +24,6 @@ jobs:
         run: |
           git config --local user.email "github-actions[bot]@users.noreply.github.com"
           git config --local user.name "github-actions[bot]"
-          git pull --rebase origin ${{ github.event.pull_request.head.ref }}
-
-      - name: reattach_head
-        if: github.event.pull_request.head.ref != ''
-        run: |
-          git checkout "$(echo ${{ github.event.pull_request.head.ref }} | sed -E 's|refs/[a-zA-Z]+/||')"
 
       - name: setup_node_js
         uses: actions/setup-node@v4
@@ -84,10 +78,13 @@ jobs:
           mv package.json.tmp package.json
 
       - name: commit_version_update
+        if: github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
         run: |
           git add package.json
           git commit -m "chore: update version to ${{ steps.current_version.outputs.VERSION }} [skip ci]"
-          git push origin HEAD:${{ github.event.pull_request.head.ref }}
+          git push origin HEAD:"$HEAD_REF"
 
       - name: publish_to_github_packages
         run: pnpm publish --no-git-checks

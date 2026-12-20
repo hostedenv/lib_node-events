@@ -16,12 +16,20 @@ export class SNSPublisher implements IPublisher {
     private readonly config: IConfiguration,
     private readonly compactor: ICompactor,
   ) {
+    const region = config.getString('AWS_SNS_REGION');
+    const topicArn = config.getString('AWS_SNS_TOPIC_ARN');
+    let endpoint: string | undefined;
+    try {
+      endpoint = config.getString('AWS_SNS_ENDPOINT');
+    } catch {
+      endpoint = undefined;
+    }
     this.logger.debug('Initializing SNSPublisher', {
-      region: config.getString('AWS_SNS_REGION'),
-      endpoint: config.getString('AWS_SNS_ENDPOINT'),
-      topicArn: config.getString('AWS_SNS_TOPIC_ARN'),
+      region,
+      endpoint,
+      topicArn,
     });
-    this.client = new SNSClient({ region: config.getString('AWS_SNS_REGION') });
+    this.client = new SNSClient(endpoint ? { region, endpoint } : { region });
     this.tracer = trace.getTracer(config.appName(), config.appVersion());
     this.logger.info('sns publisher initialized successfully');
   }
@@ -45,15 +53,17 @@ export class SNSPublisher implements IPublisher {
       },
       async span => {
         try {
+          if (options?.encrypted) {
+            throw new Error('SNS payload encryption is not implemented');
+          }
+
+          let payload = event.payload;
           if (options?.compressed) {
             await this.tracer.startActiveSpan(
               'packages.events.publisher.sns.compress',
               async compressionSpan => {
                 this.logger.debug('compressing event payload', { type: event.type });
-                event.options = event.options
-                  ? { ...event.options, compressed: true }
-                  : { compressed: true };
-                event.payload = await this.compactor.compress(event.payload);
+                payload = await this.compactor.compress(payload);
                 this.logger.debug('event payload compressed successfully', { type: event.type });
                 compressionSpan.setStatus({ code: SpanStatusCode.OK });
                 compressionSpan.end();
@@ -67,7 +77,7 @@ export class SNSPublisher implements IPublisher {
           });
 
           const command = new PublishCommand({
-            Message: JSON.stringify(event.payload),
+            Message: JSON.stringify(payload),
             TopicArn: this.config.getString('AWS_SNS_TOPIC_ARN'),
             MessageAttributes: {
               EventType: {
@@ -80,7 +90,7 @@ export class SNSPublisher implements IPublisher {
               },
               Encrypted: {
                 DataType: 'String',
-                StringValue: options?.encrypted ? 'true' : 'false',
+                StringValue: 'false',
               },
             },
           });
