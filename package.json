@@ -1,6 +1,6 @@
 {
   "name": "@hostedenv/lib_node-events",
-  "version": "1.0.2",
+  "version": "1.0.3-pre.1797792824",
   "description": "Amazon SNS event publisher for Hostedenv Node.js services",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
